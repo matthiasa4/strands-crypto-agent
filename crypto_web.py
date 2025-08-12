@@ -27,41 +27,104 @@ def _extract_text_and_html(response_text: str) -> Tuple[str, str]:
 def home() -> Response:
     html = """
 <!doctype html>
-<html>
+<html lang=\"en\">
   <head>
     <meta charset=\"utf-8\" />
     <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />
     <title>Crypto Agent</title>
     <style>
-      body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 24px; }
-      .row { display: flex; gap: 16px; align-items: stretch; }
-      .col { flex: 1; min-width: 320px; }
-      textarea { width: 100%; height: 80px; }
-      button { padding: 8px 14px; }
-      #answer { white-space: pre-wrap; border: 1px solid #ddd; padding: 12px; min-height: 80px; }
-      iframe { width: 100%; height: 460px; border: 1px solid #ddd; }
+      :root {
+        --bg: #f7f9fc;
+        --card: #ffffff;
+        --text: #0f172a;
+        --muted: #475569;
+        --primary: #6c5ce7;
+        --primary-600: #5a4bd9;
+        --border: #e5e7eb;
+        --ring: rgba(108, 92, 231, 0.35);
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0; padding: 32px; color: var(--text);
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, "Helvetica Neue", Arial;
+        background: radial-gradient(1200px 600px at 10% -10%, #eef2ff 0%, transparent 60%),
+                    radial-gradient(1200px 600px at 110% 10%, #eff6ff 0%, transparent 60%),
+                    var(--bg);
+      }
+      .container { max-width: 1100px; margin: 0 auto; }
+      .header { margin-bottom: 20px; }
+      .title { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: .2px; }
+      .subtitle { margin: 6px 0 0; color: var(--muted); }
+
+      .grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: 18px; align-items: stretch; }
+      @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+
+      .card {
+        background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+        box-shadow: 0 10px 30px rgba(2, 6, 23, .04);
+      }
+      .card .card-body { padding: 16px; }
+      .section-title { font-weight: 600; font-size: 14px; color: var(--muted); margin: 0 0 10px; }
+
+      .input { width: 100%; min-height: 92px; padding: 12px 14px; resize: vertical;
+        border: 1px solid var(--border); border-radius: 10px; outline: none; background: #fff; color: var(--text);
+      }
+      .input:focus { border-color: var(--primary); box-shadow: 0 0 0 4px var(--ring); }
+
+      .actions { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+      .btn {
+        appearance: none; border: none; border-radius: 10px; padding: 10px 14px; font-weight: 600; cursor: pointer;
+        background: var(--primary); color: #fff; box-shadow: 0 6px 16px rgba(108, 92, 231, .25);
+        transition: transform .05s ease, background .15s ease;
+      }
+      .btn:hover { background: var(--primary-600); }
+      .btn:active { transform: translateY(1px); }
+
+      .chip { border: 1px dashed var(--border); border-radius: 999px; padding: 6px 10px; color: var(--muted); cursor: pointer; }
+      .chip:hover { border-color: var(--primary); color: var(--primary-600); }
+
+      #answer { white-space: pre-wrap; border: 1px solid var(--border); border-radius: 10px; padding: 12px; min-height: 96px; background: #fff; }
+      .chart-wrap { margin-top: 12px; }
+      iframe { width: 100%; height: 480px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
     </style>
   </head>
   <body>
-    <h1>Crypto Agent (text + charts)</h1>
-    <p>Ask about crypto and, when helpful, the agent will return a chart.</p>
-    <div class=\"row\">
-      <div class=\"col\">
-        <label for=\"prompt\">Your question</label>
-        <textarea id=\"prompt\" placeholder=\"e.g., Show Bitcoin daily prices for Jan 1-8, 2025\"></textarea>
-        <div style=\"margin-top:8px;\">
-          <button id=\"send\">Ask</button>
+    <div class=\"container\">
+      <header class=\"header\">
+        <h1 class=\"title\">Crypto Agent</h1>
+        <p class=\"subtitle\">Ask about crypto; when helpful, the agent returns a chart.</p>
+      </header>
+
+      <div class=\"grid\">
+        <div class=\"card\">
+          <div class=\"card-body\">
+            <div class=\"section-title\">Your question</div>
+            <textarea id=\"prompt\" class=\"input\" placeholder=\"e.g., Show Bitcoin daily prices for Jan 1-8, 2025\"></textarea>
+            <div class=\"actions\">
+              <button id=\"send\" class=\"btn\">Ask</button>
+              <span class=\"chip\" data-example=\"What's the current market cap of Ethereum?\">ETH market cap</span>
+              <span class=\"chip\" data-example=\"Show Bitcoin daily prices for Jan 1-8, 2025\">BTC week chart</span>
+              <span class=\"chip\" data-example=\"Top gainers today\">Top gainers</span>
+            </div>
+          </div>
+        </div>
+
+        <div class=\"card\">
+          <div class=\"card-body\">
+            <div class=\"section-title\">Answer</div>
+            <div id=\"answer\"></div>
+          </div>
         </div>
       </div>
-      <div class=\"col\">
-        <strong>Answer</strong>
-        <div id=\"answer\"></div>
-      </div>
-    </div>
-    <div style=\"margin-top:24px;\">
-      <strong>Chart</strong>
-      <div id=\"chartWrap\" style=\"display:none;\"> 
-        <iframe id=\"chartFrame\" sandbox=\"allow-scripts allow-same-origin\"></iframe>
+
+      <div class=\"card chart-wrap\">
+        <div class=\"card-body\">
+          <div class=\"section-title\">Chart</div>
+          <div id=\"chartWrap\" style=\"display:none;\"> 
+            <iframe id=\"chartFrame\" sandbox=\"allow-scripts allow-same-origin\"></iframe>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -71,13 +134,13 @@ def home() -> Response:
       const answerEl = document.getElementById('answer');
       const chartWrap = document.getElementById('chartWrap');
       const chartFrame = document.getElementById('chartFrame');
+      const chips = document.querySelectorAll('.chip');
 
       async function ask() {
         const prompt = promptEl.value.trim();
         if (!prompt) return;
         answerEl.textContent = 'Thinking…';
         chartWrap.style.display = 'none';
-        
         // Clear iframe completely
         chartFrame.removeAttribute('srcdoc');
         chartFrame.src = 'about:blank';
@@ -89,25 +152,19 @@ def home() -> Response:
             body: JSON.stringify({ prompt })
           });
           const data = await res.json();
-          
-          console.log('Response data:', data);
-          
+
           if (data.error) {
             answerEl.textContent = 'Error: ' + data.error;
             return;
           }
-          
+
           answerEl.textContent = data.text || '';
-          
+
           if (data.chart_html) {
-            console.log('Chart HTML length:', data.chart_html.length);
-            console.log('Chart HTML preview:', data.chart_html.substring(0, 200));
-            
             // Revoke previous blob URL to avoid memory leaks
             if (chartFrame.dataset.prevUrl) {
               URL.revokeObjectURL(chartFrame.dataset.prevUrl);
             }
-            
             const blob = new Blob([data.chart_html], { type: 'text/html' });
             const url = URL.createObjectURL(blob);
             chartFrame.dataset.prevUrl = url;
@@ -122,6 +179,7 @@ def home() -> Response:
 
       sendBtn.addEventListener('click', ask);
       promptEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } });
+      chips.forEach(ch => ch.addEventListener('click', () => { promptEl.value = ch.dataset.example; ask(); }));
     </script>
   </body>
 </html>
