@@ -32,6 +32,16 @@ coingecko_mcp_client = MCPClient(transport_callable=create_coingecko_transport)
 # AgentCore app
 app = BedrockAgentCoreApp()
 
+SYSTEM_PROMPT = os.environ.get(
+    "SYSTEM_PROMPT",
+    (
+        "You are a crypto assistant. When the request involves price history, time ranges, or symbol comparisons, "
+        "use the chart_render tool to generate a single clear chart with appropriate labels and ranges. "
+        "Include exactly one HTML block from the tool output in your final message so the UI can render the chart. "
+        "If a chart is not useful, answer concisely."
+    ),
+)
+
 
 @app.entrypoint
 def main(payload):
@@ -79,8 +89,7 @@ def main(payload):
             except Exception:
                 all_tools = crypto_tools
 
-            # Create an agent with crypto tools (and chart renderer if available)
-            agent = Agent(tools=all_tools)
+            agent = Agent(tools=all_tools, system_prompt=SYSTEM_PROMPT)
 
             # Run the agent with the user's message
             result = agent(user_message)

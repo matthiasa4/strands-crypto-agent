@@ -1,12 +1,23 @@
 import os
 import re
+import json
 from typing import Tuple
 
 import requests
 from flask import Flask, request, jsonify, Response
 
+try:
+    import boto3  # type: ignore
+except Exception:  # pragma: no cover
+    boto3 = None  # Fallback if not installed; local mode will still work
+
 
 AGENT_URL = os.environ.get("CRYPTO_AGENT_URL", "http://127.0.0.1:8080/invocations")
+
+# AgentCore remote configuration
+# Standard names (preferred) with compatibility fallbacks
+AGENT_RUNTIME_ARN = os.environ.get("AGENT_RUNTIME_ARN") or os.environ.get("AGENTCORE_AGENT_ARN")
+AWS_REGION = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION")
 
 app = Flask(__name__)
 
@@ -21,6 +32,58 @@ def _extract_text_and_html(response_text: str) -> Tuple[str, str]:
         text_part = cleaned[: html_match.start()].strip()
         return text_part, html_block
     return cleaned, ""
+
+
+def _invoke_agentcore(prompt: str) -> str:
+    """Invoke a remotely deployed AgentCore runtime using boto3 and return raw text.
+
+    Simplified: only handles non-streaming responses. If the runtime is configured
+    for streaming, this function may raise due to missing non-streaming body.
+    """
+    if not boto3:
+        raise RuntimeError("boto3 is not installed. Please add boto3 to requirements and install.")
+    if not AGENT_RUNTIME_ARN:
+        raise RuntimeError("AGENT_RUNTIME_ARN is not set.")
+
+    client_kwargs = {"region_name": AWS_REGION} if AWS_REGION else {}
+    agent_core_client = boto3.client("bedrock-agentcore", **client_kwargs)
+
+    payload = json.dumps({"prompt": prompt}).encode()
+    response = agent_core_client.invoke_agent_runtime(
+        agentRuntimeArn=AGENT_RUNTIME_ARN,
+        payload=payload,
+    )
+
+    # Expect a non-streaming body
+    resp_stream = response.get("response")
+    if not hasattr(resp_stream, "read"):
+        raise RuntimeError("AgentCore returned a streaming response; streaming is not supported in this mode.")
+
+    body = resp_stream.read()
+    print(f"Raw response: {body}")
+
+    # Try JSON first
+    if body:
+        try:
+            obj = json.loads(body)
+            if isinstance(obj, dict):
+                if "output" in obj and isinstance(obj["output"], dict) and isinstance(obj["output"].get("message"), str):
+                    return obj["output"]["message"]
+                if "content" in obj:
+                    content = obj["content"]
+                    if isinstance(content, list) and content and isinstance(content[0], dict) and "text" in content[0]:
+                        return str(content[0]["text"])
+                if isinstance(obj.get("message"), str):
+                    return obj["message"]
+            return json.dumps(obj)
+        except Exception:
+            pass
+
+    # Fallback to decoding as UTF-8 text
+    try:
+        return body.decode("utf-8") if body else ""
+    except Exception:
+        return ""
 
 
 @app.get("/")
@@ -195,29 +258,33 @@ def ask() -> Response:
         return jsonify({"error": "Missing prompt"}), 400
 
     try:
-        # Send to the agent running on localhost:8080
-        payload = {"prompt": prompt}
-        resp = requests.post(AGENT_URL, json=payload, timeout=120)
-        resp.raise_for_status()
-        raw = resp.text
-        
-        # Debug: print what we're getting back
-        print(f"Raw response: {raw[:200]}...")
-        
-        # Try to parse as JSON first (in case it's structured)
-        try:
-            json_resp = resp.json()
-            if isinstance(json_resp, dict) and "content" in json_resp:
-                # Extract text from structured response
-                content = json_resp["content"]
-                if isinstance(content, list) and len(content) > 0:
-                    raw = content[0].get("text", str(json_resp))
-                else:
-                    raw = str(json_resp)
-        except:
-            # If not JSON, use raw text as-is
-            pass
-        
+        # Prefer remote AgentCore if AGENT_RUNTIME_ARN is configured
+        if AGENT_RUNTIME_ARN:
+            raw = _invoke_agentcore(prompt)
+        else:
+            # Send to the agent running locally via HTTP
+            payload = {"prompt": prompt}
+            resp = requests.post(AGENT_URL, json=payload, timeout=120)
+            resp.raise_for_status()
+            raw = resp.text
+
+            # Debug: print what we're getting back
+            print(f"Raw response: {raw[:200]}...")
+
+            # Try to parse as JSON first (in case it's structured)
+            try:
+                json_resp = resp.json()
+                if isinstance(json_resp, dict) and "content" in json_resp:
+                    # Extract text from structured response
+                    content = json_resp["content"]
+                    if isinstance(content, list) and len(content) > 0:
+                        raw = content[0].get("text", str(json_resp))
+                    else:
+                        raw = str(json_resp)
+            except Exception:
+                # If not JSON, use raw text as-is
+                pass
+
         text, html = _extract_text_and_html(raw)
         return jsonify({"text": text, "chart_html": html})
     except Exception as e:
@@ -226,7 +293,8 @@ def ask() -> Response:
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))
-    print(f"Starting crypto web UI on http://127.0.0.1:{port} (agent at {AGENT_URL})")
+    agent_info = AGENT_RUNTIME_ARN if AGENT_RUNTIME_ARN else AGENT_URL
+    print(f"Starting crypto web UI on http://127.0.0.1:{port} (agent at {agent_info})")
     app.run(host="127.0.0.1", port=port, debug=True)
 
 
