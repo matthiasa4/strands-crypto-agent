@@ -1,8 +1,8 @@
 import asyncio
+import os
 from strands import Agent
 from strands.tools.mcp.mcp_client import MCPClient
 from mcp.client.sse import sse_client
-import os
 from bedrock_agentcore.runtime import BedrockAgentCoreApp
 
 print("Initializing Crypto Agent with CoinGecko MCP Server...")
@@ -13,57 +13,83 @@ TOKEN = os.environ.get("COINGECKO_API_TOKEN")
 
 
 def create_coingecko_transport():
-    """Create SSE transport for CoinGecko remote MCP server with authentication"""
+    """Create SSE transport for CoinGecko remote MCP server with optional auth."""
     headers = {}
     if TOKEN:
         headers["x-cg-demo-api-key"] = TOKEN
 
-    return sse_client(MCP_SSE_URL,
-                      headers=headers,
-                      timeout=60,
-                      sse_read_timeout=60 * 60 * 24)
+    return sse_client(
+        MCP_SSE_URL,
+        headers=headers,
+        timeout=60,
+        sse_read_timeout=60 * 60 * 24,
+    )
 
 
 # Create MCP client for CoinGecko
 coingecko_mcp_client = MCPClient(transport_callable=create_coingecko_transport)
 
+# AgentCore app
 app = BedrockAgentCoreApp()
 
 
 @app.entrypoint
-def invoke(payload):
-    # Create an agent with MCP tools from CoinGecko server
-    with coingecko_mcp_client:
-        # Get the tools from CoinGecko MCP server
-        crypto_tools = coingecko_mcp_client.list_tools_sync()
+def main(payload):
+    """AgentCore entrypoint: invoke the crypto agent using MCP tools.
 
-        print("Available CoinGecko tools:",
-              [tool.tool_name for tool in crypto_tools])
-        print("Total crypto tools available:", len(crypto_tools))
+    Expected payload keys:
+    - "prompt": user message (preferred)
+    - "user_input": alternative key supported for compatibility
+    """
+    # Resolve user message from payload
+    user_message = (
+        (payload or {}).get("prompt")
+        or (payload or {}).get("user_input")
+        or "Hello"
+    )
 
-        if not crypto_tools:
+    try:
+        # Create an agent with MCP tools from CoinGecko server
+        with coingecko_mcp_client:
+            # Discover tools from MCP server
+            crypto_tools = coingecko_mcp_client.list_tools_sync()
+
             print(
-                "Warning: No tools were loaded from the CoinGecko MCP server.")
-            print("Please check your connection and server availability.")
-            if not TOKEN:
+                "Available CoinGecko tools:",
+                [tool.tool_name for tool in crypto_tools],
+            )
+            print("Total crypto tools available:", len(crypto_tools))
+
+            if not crypto_tools:
                 print(
-                    "Note: COINGECKO_API_TOKEN environment variable not set.")
-                print("You may need an API token for this service.")
+                    "Warning: No tools were loaded from the CoinGecko MCP server."
+                )
+                print("Please check your connection and server availability.")
+                if not TOKEN:
+                    print(
+                        "Note: COINGECKO_API_TOKEN environment variable not set."
+                    )
+                    print("You may need an API token for this service.")
 
-        # Import local ChartRender tool and add it to the tool list
-        try:
-            from chart_render_tool import chart_render
-            all_tools = crypto_tools + [chart_render]
-        except Exception as _e:
-            # Fallback if import fails
-            all_tools = crypto_tools
+            # Optionally include local ChartRender tool
+            try:
+                from chart_render_tool import chart_render
 
-        # Create an agent with crypto tools + chart renderer
-        agent = Agent(tools=all_tools)
-        """Process user input and return a response"""
-        user_message = payload.get("prompt", "Hello")
-        result = agent(user_message)
-        return {"result": result.message}
+                all_tools = crypto_tools + [chart_render]
+            except Exception:
+                all_tools = crypto_tools
+
+            # Create an agent with crypto tools (and chart renderer if available)
+            agent = Agent(tools=all_tools)
+
+            # Run the agent with the user's message
+            result = agent(user_message)
+
+            # Align return shape with AgentCore examples (string response)
+            return getattr(result, "message", str(result))
+    except Exception as e:
+        # Graceful error string (mirrors insurance example behavior)
+        return f"I'm sorry, I encountered an error: {str(e)}. Please try again later."
 
 
 if __name__ == "__main__":
