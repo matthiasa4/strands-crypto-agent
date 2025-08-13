@@ -77,6 +77,9 @@ def _invoke_agentcore(prompt: str) -> str:
     if body:
         try:
             obj = json.loads(body)
+            # If the service returned a JSON string, return it directly
+            if isinstance(obj, str):
+                return obj
             if isinstance(obj, dict):
                 if "output" in obj and isinstance(
                         obj["output"], dict) and isinstance(
@@ -288,13 +291,20 @@ def ask() -> Response:
             # Try to parse as JSON first (in case it's structured)
             try:
                 json_resp = resp.json()
-                if isinstance(json_resp, dict) and "content" in json_resp:
+                # If the endpoint returned a JSON string, use it directly (it will
+                # contain real newlines instead of escaped \n)
+                if isinstance(json_resp, str):
+                    raw = json_resp
+                elif isinstance(json_resp, dict) and "content" in json_resp:
                     # Extract text from structured response
                     content = json_resp["content"]
                     if isinstance(content, list) and len(content) > 0:
                         raw = content[0].get("text", str(json_resp))
                     else:
                         raw = str(json_resp)
+                elif isinstance(json_resp, dict) and isinstance(
+                        json_resp.get("message"), str):
+                    raw = json_resp["message"]
             except Exception:
                 # If not JSON, use raw text as-is
                 pass

@@ -2,15 +2,16 @@
 
 This repo contains a few examples using Strands SDK, integrating with MCP servers to leverage tooling and LangFuse for observability.
 
-- Files:
+- Crypto agent:
   - **agents.crypto_agent**: Crypto assistant using the CoinGecko MCP server. Optionally uses a local Chart render tool to return embeddable HTML charts.
   - **web.app**: Minimal Flask UI that calls the agent and renders returned charts.
-  Functionality:
+  - Functionality:
     - **Answer crypto questions** using CoinGecko tools (prices, market data, trending, comparisons, etc.).
     - **Return a chart as HTML** when the response benefits from visualization (time ranges, symbol comparisons).
 
+- Knowledge agent:
   - **agents.knowledge_agent**: Example multi-source agent combining Notion and Perplexity via MCP (optional, requires API keys and Node for the MCP servers).
-  Functionality: e.g. check your existing reading list for articles to read on a certain topic or leveraging Perplexity to find you new materials to add to that reading list
+  - Functionality: e.g. check your existing reading list for articles to read on a certain topic or leveraging Perplexity to find you new materials to add to that reading list
 
 
 ### Project structure
