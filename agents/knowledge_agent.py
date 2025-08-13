@@ -1,8 +1,12 @@
-from strands import Agent
-from strands.tools.mcp.mcp_client import MCPClient
 import os
-from mcp import StdioServerParameters, stdio_client
+
 from dotenv import load_dotenv
+from mcp import StdioServerParameters, stdio_client
+from strands import Agent
+from strands.telemetry import StrandsTelemetry
+from strands.tools.mcp.mcp_client import MCPClient
+
+strands_telemetry = StrandsTelemetry().setup_otlp_exporter()
 
 # Load environment variables from .env file
 load_dotenv()
@@ -61,55 +65,6 @@ with notion_mcp_client, perplexity_mcp_client:
     print("Available Perplexity tools:",
           [tool.tool_name for tool in perplexity_tools])
     print("Total tools available:", len(all_tools))
-
-    # # Test Notion functionality
-    # try:
-    #     # Call the notion_search tool with the same parameters
-    #     result = notion_mcp_client.call_tool_sync(tool_use_id="1",
-    #                                               name="notion_search",
-    #                                               arguments={
-    #                                                   "query": "Reading",
-    #                                                   "sort": {
-    #                                                       "timestamp":
-    #                                                       "last_edited_time",
-    #                                                       "direction":
-    #                                                       "ascending"
-    #                                                   },
-    #                                                   "filter": {
-    #                                                       "property": "object",
-    #                                                       "value": "database"
-    #                                                   },
-    #                                                   "page_size": 100
-    #                                               })
-
-    #     print("\n=== Notion MCP Tool Call Result ===")
-    #     print(f"Tool: notion_search")
-    #     print(f"Result: {result}")
-    #     print("===================================\n")
-
-    # except Exception as e:
-    #     print(f"Error calling Notion MCP tool: {e}")
-    #     print()
-
-    # # Test Perplexity functionality
-    # try:
-    #     # Test a simple search query with Perplexity
-    #     result = perplexity_mcp_client.call_tool_sync(
-    #         tool_use_id="2",
-    #         name="ask_perplexity",
-    #         arguments={
-    #             "query": "What are the latest AI developments in 2024?"
-    #         })
-
-    #     print("\n=== Perplexity MCP Tool Call Result ===")
-    #     print(f"Tool: ask_perplexity")
-    #     print(f"Query: What are the latest AI developments in 2024?")
-    #     print(f"Result: {result}")
-    #     print("======================================\n")
-
-    # except Exception as e:
-    #     print(f"Error calling Perplexity MCP tool: {e}")
-    #     print()
 
     # Create an agent with tools from both servers
     agent = Agent(tools=all_tools)

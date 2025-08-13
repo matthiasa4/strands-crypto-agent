@@ -1,1 +1,3 @@
-from . import crypto_agent, knowledge_agent
+from . import agents, tools, web
+
+__all__ = ["agents", "tools", "web"]

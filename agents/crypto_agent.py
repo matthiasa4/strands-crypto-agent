@@ -1,11 +1,14 @@
 import asyncio
 import os
-from strands import Agent
-from strands.tools.mcp.mcp_client import MCPClient
-from mcp.client.sse import sse_client
+
 from bedrock_agentcore.runtime import BedrockAgentCoreApp
+from mcp.client.sse import sse_client
+from strands import Agent
+from strands.telemetry import StrandsTelemetry
+from strands.tools.mcp.mcp_client import MCPClient
 
 print("Initializing Crypto Agent with CoinGecko MCP Server...")
+strands_telemetry = StrandsTelemetry().setup_otlp_exporter()
 
 # Configuration
 MCP_SSE_URL = "https://mcp.api.coingecko.com/sse"
@@ -34,12 +37,10 @@ app = BedrockAgentCoreApp()
 
 SYSTEM_PROMPT = os.environ.get(
     "SYSTEM_PROMPT",
-    (
-        "You are a crypto assistant. When the request involves price history, time ranges, or symbol comparisons, "
-        "use the chart_render tool to generate a single clear chart with appropriate labels and ranges. "
-        "Include exactly one HTML block from the tool output in your final message so the UI can render the chart. "
-        "If a chart is not useful, answer concisely."
-    ),
+    ("You are a crypto assistant. When the request involves price history, time ranges, or symbol comparisons, "
+     "use the chart_render tool to generate a single clear chart with appropriate labels and ranges. "
+     "Include exactly one HTML block from the tool output in your final message so the UI can render the chart. "
+     "If a chart is not useful, answer concisely."),
 )
 
 
@@ -52,11 +53,8 @@ def main(payload):
     - "user_input": alternative key supported for compatibility
     """
     # Resolve user message from payload
-    user_message = (
-        (payload or {}).get("prompt")
-        or (payload or {}).get("user_input")
-        or "Hello"
-    )
+    user_message = ((payload or {}).get("prompt")
+                    or (payload or {}).get("user_input") or "Hello")
 
     try:
         # Create an agent with MCP tools from CoinGecko server
@@ -83,7 +81,7 @@ def main(payload):
 
             # Optionally include local ChartRender tool
             try:
-                from chart_render_tool import chart_render
+                from tools.chart_render import chart_render
 
                 all_tools = crypto_tools + [chart_render]
             except Exception:
@@ -103,34 +101,3 @@ def main(payload):
 
 if __name__ == "__main__":
     app.run()
-
-    # print("\nCrypto Agent initialized with CoinGecko tools!")
-    # print("You can now ask questions about cryptocurrencies, prices, market data, and more.")
-    # print("Examples:")
-    # print("- 'What is the current price of Bitcoin?'")
-    # print("- 'Show me the top 10 cryptocurrencies by market cap'")
-    # print("- 'What are the trending coins today?'")
-    # print("Type 'quit' or 'exit' to stop.\n")
-
-    # while True:
-    #     try:
-    #         user_input = input("You: ").strip()
-
-    #         if user_input.lower() in ['quit', 'exit', 'q']:
-    #             print("Goodbye!")
-    #             break
-
-    #         if not user_input:
-    #             continue
-
-    #         print("Crypto Agent:", end=" ")
-    #         response = agent(user_input)
-    #         print(response)
-    #         print()
-
-    #     except KeyboardInterrupt:
-    #         print("\nGoodbye!")
-    #         break
-    #     except Exception as e:
-    #         print(f"Error: {e}")
-    #         print()

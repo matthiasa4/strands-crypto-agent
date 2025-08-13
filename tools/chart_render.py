@@ -147,7 +147,7 @@ new Chart(ctx, {{
     {container_html}
     {script_js}
   </body>
-</html>
+  </html>
 """
     else:
         html = f"{container_html}\n{script_js}"
@@ -158,3 +158,5 @@ new Chart(ctx, {{
             "text": html
         }],
     }
+
+

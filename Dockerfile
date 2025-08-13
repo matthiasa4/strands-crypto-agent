@@ -32,4 +32,4 @@ COPY . .
 
 # Use the full module path
 
-CMD ["python", "-m", "crypto_agent"]
+CMD ["python", "-m", "agents.crypto_agent"]

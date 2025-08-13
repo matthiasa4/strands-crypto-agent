@@ -1,23 +1,25 @@
+import json
 import os
 import re
-import json
 from typing import Tuple
 
 import requests
-from flask import Flask, request, jsonify, Response
+from flask import Flask, Response, jsonify, request
 
 try:
     import boto3  # type: ignore
 except Exception:  # pragma: no cover
     boto3 = None  # Fallback if not installed; local mode will still work
 
-
-AGENT_URL = os.environ.get("CRYPTO_AGENT_URL", "http://127.0.0.1:8080/invocations")
+AGENT_URL = os.environ.get("CRYPTO_AGENT_URL",
+                           "http://127.0.0.1:8080/invocations")
 
 # AgentCore remote configuration
 # Standard names (preferred) with compatibility fallbacks
-AGENT_RUNTIME_ARN = os.environ.get("AGENT_RUNTIME_ARN") or os.environ.get("AGENTCORE_AGENT_ARN")
-AWS_REGION = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION")
+AGENT_RUNTIME_ARN = os.environ.get("AGENT_RUNTIME_ARN") or os.environ.get(
+    "AGENTCORE_AGENT_ARN")
+AWS_REGION = os.environ.get("AWS_REGION") or os.environ.get(
+    "AWS_DEFAULT_REGION")
 
 app = Flask(__name__)
 
@@ -25,11 +27,16 @@ app = Flask(__name__)
 def _extract_text_and_html(response_text: str) -> Tuple[str, str]:
     if not response_text:
         return "", ""
-    cleaned = re.sub(r"^```[a-zA-Z]*\n|\n```$", "", response_text.strip(), flags=re.MULTILINE)
-    html_match = re.search(r"(<!doctype html[\s\S]*?</html>|<html[\s\S]*?</html>)", cleaned, re.IGNORECASE)
+    cleaned = re.sub(r"^```[a-zA-Z]*\n|\n```$",
+                     "",
+                     response_text.strip(),
+                     flags=re.MULTILINE)
+    html_match = re.search(
+        r"(<!doctype html[\s\S]*?</html>|<html[\s\S]*?</html>)", cleaned,
+        re.IGNORECASE)
     if html_match:
         html_block = html_match.group(1)
-        text_part = cleaned[: html_match.start()].strip()
+        text_part = cleaned[:html_match.start()].strip()
         return text_part, html_block
     return cleaned, ""
 
@@ -41,7 +48,9 @@ def _invoke_agentcore(prompt: str) -> str:
     for streaming, this function may raise due to missing non-streaming body.
     """
     if not boto3:
-        raise RuntimeError("boto3 is not installed. Please add boto3 to requirements and install.")
+        raise RuntimeError(
+            "boto3 is not installed. Please add boto3 to requirements and install."
+        )
     if not AGENT_RUNTIME_ARN:
         raise RuntimeError("AGENT_RUNTIME_ARN is not set.")
 
@@ -57,7 +66,9 @@ def _invoke_agentcore(prompt: str) -> str:
     # Expect a non-streaming body
     resp_stream = response.get("response")
     if not hasattr(resp_stream, "read"):
-        raise RuntimeError("AgentCore returned a streaming response; streaming is not supported in this mode.")
+        raise RuntimeError(
+            "AgentCore returned a streaming response; streaming is not supported in this mode."
+        )
 
     body = resp_stream.read()
     print(f"Raw response: {body}")
@@ -67,11 +78,14 @@ def _invoke_agentcore(prompt: str) -> str:
         try:
             obj = json.loads(body)
             if isinstance(obj, dict):
-                if "output" in obj and isinstance(obj["output"], dict) and isinstance(obj["output"].get("message"), str):
+                if "output" in obj and isinstance(
+                        obj["output"], dict) and isinstance(
+                            obj["output"].get("message"), str):
                     return obj["output"]["message"]
                 if "content" in obj:
                     content = obj["content"]
-                    if isinstance(content, list) and content and isinstance(content[0], dict) and "text" in content[0]:
+                    if isinstance(content, list) and content and isinstance(
+                            content[0], dict) and "text" in content[0]:
                         return str(content[0]["text"])
                 if isinstance(obj.get("message"), str):
                     return obj["message"]
@@ -110,7 +124,7 @@ def home() -> Response:
       html, body { height: 100%; }
       body {
         margin: 0; padding: 32px; color: var(--text);
-        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, "Helvetica Neue", Arial;
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, \"Helvetica Neue\", Arial;
         background: radial-gradient(1200px 600px at 10% -10%, #eef2ff 0%, transparent 60%),
                     radial-gradient(1200px 600px at 110% 10%, #eff6ff 0%, transparent 60%),
                     var(--bg);
@@ -294,7 +308,7 @@ def ask() -> Response:
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))
     agent_info = AGENT_RUNTIME_ARN if AGENT_RUNTIME_ARN else AGENT_URL
-    print(f"Starting crypto web UI on http://127.0.0.1:{port} (agent at {agent_info})")
-    app.run(host="127.0.0.1", port=port, debug=True)
-
-
+    print(
+        f"Starting crypto web UI on http://127.0.0.1:{port} (agent at {agent_info})"
+    )
+    app.run(host="127.0.0.1", port=port, debug=True, use_reloader=False)
